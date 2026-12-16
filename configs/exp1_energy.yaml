@@ -1,0 +1,93 @@
+# Experiment 1 — energy baseline of four dependence measures
+# Chapter: "Green by Design" (Springer, Track 5)
+# Inputs are the same as the KsaaiP2 pipeline's. All paths are relative to the repository
+# root; run `python tools/fetch_inputs.py` once to download and check data/inputs/.
+
+mlflow:
+  tracking_uri: "sqlite:///mlflow.db"   # MLflow 3.x: file store ./mlruns is deprecated; or your server URI
+  experiment: "exp1_energy_baseline"
+
+codecarbon:
+  country_iso_code: "OMN"              # grid carbon intensity used for g CO2e
+  measure_power_secs: 1
+  tracking_mode: "machine"
+  log_level: "error"
+
+runtime:
+  threads: 1                           # BLAS/OpenMP threads, fixed for comparability
+  min_duration_s: 5.0                  # repeat a ranking until the meter has run this long
+  max_inner_reps: 1000
+  idle_seconds: 60                     # idle baseline (s), re-measured every idle_every_s
+  idle_every_s: 600
+  outer_reps: 3                        # independent repetitions per cell (different seeds)
+  base_seed: 20261115
+  shuffle_cells: true                  # random cell order, so drift is not confounded with n
+
+data:
+  processed_dir: "data/processed"
+  datasets:
+    tcga:
+      loader: npz
+      args:
+        # exported once from the KsaaiP2 tcga.zarr by tools/provenance/export_tcga_for_exp1.py
+        path: "data/inputs/tcga_ksaai.npz"
+      provenance:
+        note: "TCGA PanCan EB++Adjust, KsaaiP2 Zarr store, non-circular hk target"
+      sample_sizes: [500, 1000, 2000, 5000, 9310]      # 9,310 complete samples (18 Nov); largest must not exceed n printed by e1_00
+    fredmd:
+      # 18 Nov 2026: KsaaiP2's processed fred_md.npz holds untransformed LEVELS (features and
+      # target; lag-1 autocorrelation ~1.0), so Exp 1 builds FRED-MD from the same raw CSV
+      # (2026-03 vintage) and applies the McCracken & Ng tcodes to every series, INDPRO
+      # included (tcode 5). Row dates are kept for the time-ordered splits.
+      loader: fredmd
+      args:
+        path: "data/inputs/fred_md.csv"
+        target: "INDPRO"
+        max_nan_frac: 0.05
+      provenance:
+        note: "FRED-MD 2026-03 vintage, all series transformed by their tcodes, target INDPRO (tcode 5)"
+      # INDPRO's own components are removed, so the task is to predict industrial-production
+      # growth from the rest of the economy rather than to rebuild INDPRO from its parts
+      # (with them, 9 of the top 10 features were IP sub-indices or CUMFNS and all measures tied).
+      exclude: [IPFPNSS, IPFINAL, IPCONGD, IPDCONGD, IPNCONGD, IPBUSEQ, IPMAT, IPDMAT,
+                IPNMAT, IPMANSICS, IPB51222S, IPFUELS, CUMFNS]
+      sample_sizes: [100, 200, 400, 757]                # n = 757 months (1962-07 to 2025-09) after tcodes and NaN handling
+    supercond:
+      loader: npz
+      args:
+        path: "data/inputs/superconductivity.npz"
+      provenance:
+        note: "Matasov & Krasavina deduplicated, n = 15,542, 81 features, material removed, target Tc"
+      sample_sizes: [500, 1000, 2000, 5000, 10000, 15542]
+
+measures:
+  xi:   {}
+  dcor: {method: "mergesort"}          # O(n log n) for 1-D x and y
+  dcor_naive: {max_n: 5000}            # same statistic, textbook O(n^2) algorithm; two n x n
+                                       # matrices, so capped at n = 5,000 (~0.4 GB) on a laptop
+  mi:   {n_neighbors: 3}
+  mic:  {alpha: 0.6, c: 15, est: "mic_approx"}   # same alpha and c as KsaaiP2 config
+  # To use your own estimators instead:
+  # xi: {callable: "src.measures:xi_n"}
+
+# Small, fast run used by e1_01_smoke_test.py
+smoke:
+  dataset: supercond
+  measure: xi
+  n: 1000
+  max_features: 20
+
+# Downstream accuracy for Fig. 2 (e1_04_accuracy.py). Not metered: energy comes from e1_02.
+accuracy:
+  experiment: "exp1_accuracy"
+  measures: [xi, dcor, mi, mic]       # dcor_naive gives the same scores as dcor, so it is omitted
+  top_k: [10, 20]                     # features kept after ranking (capped at p)
+  n_splits: 5
+  test_size: 0.2
+  max_n: {}                           # optional random subsample per dataset, e.g. {tcga: 5000}
+  time_ordered: [fredmd]              # expanding-window splits, test blocks of 10% each; rows in date order
+  models: {hgb: {}, ridge: {}}        # both fitted on the same rankings (cheap); see e1_04 docstring
+  primary_model: {default: hgb, fredmd: ridge}   # shown in Fig. 2. FRED-MD: ridge mean R2 0.28 vs
+                                      # HGB 0.13 over 5 expanding-window splits (18 Nov diagnostic)
+  baselines: [all_features, random_k]
+  n_jobs: 4                           # parallel (split x measure) jobs; >1 is fine here

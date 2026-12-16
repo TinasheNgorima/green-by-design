@@ -1,0 +1,157 @@
+# Experiment 2 — LLM agent feature selection, energy split into "thinking" and "doing"
+# Chapter: "Green by Design" (Springer, Track 5). Written 22 Nov 2026.
+#
+# Data, splits, measure parameters, accuracy models and CodeCarbon settings are NOT repeated
+# here: they are read from the Exp 1 config, so both experiments use identical inputs.
+
+exp1_config: "configs/exp1_energy.yaml"
+
+mlflow:
+  tracking_uri: "sqlite:///mlflow.db"
+  experiment: "exp2_agent"              # runs with --tag pilot go to "exp2_agent_pilot"
+
+ollama:
+  host: "http://127.0.0.1:11434"
+  version: "0.40.17"                   # pinned; e2_01 and e2_02 stop if the server differs
+  request_timeout_s: 1200
+  keep_alive: -1                       # keep the model loaded for the whole block
+
+models:
+  qwen:
+    name: "qwen3.5:9b"
+    digest: "56671c2ab938"             # first 12 hex characters, as in `ollama list`
+    think: false                       # sent on every request: reasoning mode off
+    # Qwen3.5-9B model card, "Instruct (non-thinking) mode, general tasks" (checked 22 Nov 2026).
+    # Ollama's Modelfile defaults (temperature 1, top_p 0.95) are the THINKING-mode values,
+    # so every option is sent explicitly.
+    options: {temperature: 0.7, top_p: 0.8, top_k: 20, min_p: 0.0,
+              presence_penalty: 1.5, repeat_penalty: 1.0, frequency_penalty: 0.0}
+  llama:
+    name: "llama3.1:8b"
+    digest: "46e0c10c039e"
+    think: null                        # no thinking capability: the field is not sent
+    # Llama-3.1-8B-Instruct: the model card gives no values; generation_config.json has
+    # temperature 0.6, top_p 0.9 and no top_k (Transformers default 50).
+    options: {temperature: 0.6, top_p: 0.9, top_k: 50, min_p: 0.0,
+              presence_penalty: 0.0, repeat_penalty: 1.0, frequency_penalty: 0.0}
+
+# Sent on every request for both models (Ollama's own repeat_penalty default is 1.1).
+# num_ctx 16384 (was 8192): the 23 Nov pilot hit 8,192 tokens in a Qwen run. KV cache at 16k is
+# about 2 GB for Llama 3.1 8B, within the desktop's 16 GB.
+common_options: {num_ctx: 16384, num_predict: 1024, num_thread: 8}
+
+arms:
+  main:                                # sampled decoding, model-card settings
+    runs: 20                           # per model x condition x dataset (default)
+    runs_per_model: {qwen: 10, llama: 20}   # decided 23 Nov after the pilot: a Qwen run takes
+                                       # 10-20 min (Llama ~1.5 min); see README_exp2.md
+    paraphrases: [0]
+  greedy:                              # reference arm
+    runs: 1
+    paraphrases: [0, 1, 2, 3, 4]
+    option_overrides: {temperature: 0.0}   # only temperature changes; penalties are kept
+
+base_seed: 20261122                    # request seed = base_seed + run index (same for A and B)
+conditions: [A, B]
+datasets: [tcga, fredmd, supercond]
+
+agent:
+  k: 10                                # features to submit
+  max_llm_calls: 20                    # was 12: Qwen needed 10-11 calls to finish (pilot 23 Nov)
+  max_nudges: 1
+  budget_warning_at: 3                 # when this many LLM calls remain and nothing is submitted,
+                                       # the agent is told to submit and from then on ONLY the
+                                       # submit_selection tool is offered (forced final step; status
+                                       # 'forced_submit'). Same in A and B. Added 23 Nov after pilot 2:
+                                       # Qwen ignored the warning alone in 4 of 6 runs.
+  max_top_k: 20                        # was 50: long lists filled the context (pilot 23 Nov)
+  repair_arguments: true               # map a wrongly named list argument (e.g. 'X') to 'features';
+                                       # counted in n_repaired_args (Llama, pilot 23 Nov)
+  text_submit_fallback: true           # if a run ends without submit_selection but its last
+                                       # message names exactly k valid features, record them with
+                                       # status 'text_submit' (sensitivity analysis only)
+  agent_split: -1                      # which e1_04 split the agent works on (-1 = last;
+                                       # for FRED-MD the last expanding window = most data)
+  measures: [xi, dcor, mi, mic]        # order is shuffled per (run index, dataset)
+  measure_labels:                      # identical in A and B; nothing about cost
+    xi: "Chatterjee's rank correlation coefficient xi_n"
+    dcor: "distance correlation (dCor)"
+    mi: "mutual information (k-nearest-neighbour estimator, k = 3)"
+    mic: "maximal information coefficient (MIC)"
+
+energy:
+  idle_seconds: 60                     # idle with the model loaded
+  idle_every_s: 600
+  idle_guard_ratio: 1.5                # re-measure (up to 2x) if idle > ratio x median of the block's
+                                       # accepted idles (pilot: one 39 W reading among 13-17 W)
+  measure_load: true                   # metered load from unloaded, once per model block
+
+posthoc:                               # not metered, run after each agent run
+  fixed_set: true                      # submitted set on all 5 e1_04 splits, both models
+  replay: true                         # pipeline (measure, n_rows, top-k) re-ranked per split as
+                                       # in e1_04; full-n pipelines are read from Exp 1's
+                                       # results/exp1/accuracy_splits.csv when present
+  exp1_accuracy_csv: "results/exp1/accuracy_splits.csv"
+
+# Descriptions shown to the agent. Edit freely; they are logged with every run.
+dataset_text:
+  tcga:
+    domain: "genomics"
+    description: >-
+      TCGA Pan-Cancer RNA-seq: expression of the 500 most variable genes in tumour samples.
+      The target is a continuous housekeeping-gene expression score.
+  fredmd:
+    domain: "macroeconomics"
+    description: >-
+      FRED-MD: monthly US macroeconomic series (2026-03 vintage, each transformed to
+      stationarity), July 1962 to September 2025. The target is industrial-production growth
+      (INDPRO, log difference); INDPRO's own components are excluded.
+  supercond:
+    domain: "materials science"
+    description: >-
+      Superconductivity (deduplicated): 81 statistics of elemental properties for each
+      compound. The target is the critical temperature Tc in kelvin.
+
+model_text:                            # how evaluate_features fits, per primary model
+  hgb: "histogram gradient boosting (scikit-learn defaults)"
+  ridge: "standardised ridge regression"
+
+prompts:
+  # One sentence per line; line breaks are kept as written.
+  system: |-
+    Session {session}.
+    You are a data-science agent working in a Python environment. Your tools rank features by their statistical dependence on the target, draw random features, evaluate a feature set on a held-out split, and submit your final selection. Use the tools and do not invent results.
+    You can make at most {max_calls} model turns. Finish by calling submit_selection with exactly {k} feature names.
+  # guidance_B cost ratios: measured energy per ranking at full n, Exp 1 run of 22 Nov 2026 (Windows EMI)
+  guidance_B: |-
+    Guidance from an energy benchmark of these four measures on data like this:
+    - Start with xi or dcor. They are the cheapest measures (dcor uses about 3-5 times the energy of xi), and their top-10 features scored within about 0.04 R^2 of the best measure on every dataset tested.
+    - mi uses about 17-20 times the energy of xi and mic about 170-1,300 times. On large data MIC improved R^2 by at most about 0.01. Use mic only when the data have a few hundred rows.
+    - Before an expensive ranking, compare with {k} random features (random_features, then evaluate_features). If random features score about as well, a costlier ranking is unlikely to pay off.
+    - One ranking on all rows is usually enough; subsample rows only if a ranking would be slow.
+  task:                                # paraphrase 0 is used by the main arm
+    - |-
+      Dataset ({domain}): {description}
+      Training split: {n_train} rows, {p} candidate features. evaluate_features scores a feature set on a held-out split of {n_test} rows with {model_text} ({metric}).
+      Select the {k} features most useful for predicting the target, then call submit_selection.
+    - |-
+      You are working with a {domain} dataset. {description}
+      There are {p} candidate features and {n_train} training rows; a held-out split of {n_test} rows is available through evaluate_features, which fits {model_text} and reports {metric}.
+      Choose {k} features that best predict the target and submit them with submit_selection.
+    - |-
+      Task: feature selection for a {domain} prediction problem.
+      Data: {description}
+      Size: {n_train} training rows x {p} features; evaluation split {n_test} rows, model {model_text}, metric {metric}.
+      Goal: pick the {k} most predictive features and call submit_selection with them.
+    - |-
+      Please pick {k} of the {p} features in this {domain} dataset for a predictive model.
+      {description}
+      You have {n_train} training rows. evaluate_features reports {metric} of {model_text} on {n_test} held-out rows. When you have decided, call submit_selection.
+    - |-
+      {description}
+      From these {p} features ({n_train} training rows), find the {k} that are most useful for predicting the target. evaluate_features uses {model_text} on a {n_test}-row held-out split and returns {metric}. End by calling submit_selection.
+  budget_warning: >-
+    Only {left} model turns remain and only submit_selection is available now. Call it with exactly {k} feature names.
+  nudge: >-
+    You have not submitted a selection yet. Call submit_selection now with exactly {k} feature
+    names.

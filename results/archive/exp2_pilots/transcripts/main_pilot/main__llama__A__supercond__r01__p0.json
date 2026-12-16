@@ -1,0 +1,540 @@
+{
+ "row": {
+  "run_id": "main|llama|A|supercond|r01|p0",
+  "model_key": "llama",
+  "condition": "A",
+  "dataset": "supercond",
+  "run_idx": 1,
+  "paraphrase": 0,
+  "seed": 20261123,
+  "model": "llama3.1:8b",
+  "model_digest": "46e0c10c039e",
+  "measure_order": "mi,mic,xi,dcor",
+  "status": "submitted",
+  "error": "",
+  "n_llm_calls": 2,
+  "n_nudges": 0,
+  "n_structured_calls": 1,
+  "n_text_calls": 1,
+  "n_invalid_calls": 0,
+  "max_ctx_tokens": 703,
+  "ctx_near_limit": false,
+  "n_train": 12433,
+  "n_test": 3109,
+  "p": 81,
+  "agent_split": 4,
+  "primary_model": "hgb",
+  "tool_sequence": "rank_features(mi/12433) > submit_selection",
+  "measures_called": "mi",
+  "first_measure": "mi",
+  "n_rankings": 1,
+  "distinct_measures": 1,
+  "used_random": false,
+  "n_evaluations": 0,
+  "submitted": "x17;x47;x37;x69;x25;x19;x33;x72;x5;x74",
+  "rationale": "",
+  "provenance": "mi",
+  "pipeline_measure": "mi",
+  "pipeline_n_rows": 12433,
+  "best_jaccard": 1.0,
+  "best_jaccard_measure": "mi",
+  "think_s": 61.06097889994271,
+  "think_energy_j": 4716.0810669995335,
+  "think_cpu_j": 4105.465248999601,
+  "think_ram_j": 610.6158179999329,
+  "think_emissions_g": 0.7396845647959114,
+  "think_net_j": 3718.4344664653804,
+  "think_cpu_net_j": 3718.431578869311,
+  "do_s": 4.206980699964333,
+  "do_energy_j": 187.05862299811318,
+  "do_cpu_j": 144.98437299840015,
+  "do_ram_j": 42.07424999971422,
+  "do_emissions_g": 0.029338845999038684,
+  "do_net_j": 118.32274503733343,
+  "do_cpu_net_j": 118.31851847381739,
+  "do_rank_features_s": 4.206939700001385,
+  "do_rank_features_j": 187.05606699844188,
+  "do_evaluate_features_s": 0.0,
+  "do_evaluate_features_j": 0.0,
+  "do_random_features_s": 0.0,
+  "do_random_features_j": 0.0,
+  "do_submit_selection_s": 4.099996294826269e-05,
+  "do_submit_selection_j": 0.002555999671291498,
+  "total_energy_j": 4903.139689997647,
+  "total_net_j": 3836.7572115027137,
+  "think_share_gross": 0.9618492160482983,
+  "think_share_net": 0.9691607421281184,
+  "wall_s": 65.27351760002784,
+  "unmetered_s": 0.0055580001207999885,
+  "sum_prompt_eval_count": 1123,
+  "sum_prompt_eval_cached_count": 132,
+  "sum_eval_count": 175,
+  "thinking_chars": 0,
+  "truncated_calls": 0,
+  "idle_power_w_used": 16.338529425952082,
+  "idle_cpu_power_w_used": 6.3384779789479015,
+  "cpu_mode": "windows_emi",
+  "options": "{\"frequency_penalty\": 0.0, \"min_p\": 0.0, \"num_ctx\": 8192, \"num_predict\": 1024, \"num_thread\": 8, \"presence_penalty\": 0.0, \"repeat_penalty\": 1.0, \"seed\": 20261123, \"temperature\": 0.6, \"top_k\": 50, \"top_p\": 0.9}",
+  "holdout_score_submitted": NaN,
+  "arm": "main",
+  "tag": "pilot",
+  "ollama_version": "0.40.16",
+  "block_index": 2,
+  "finished_at": "2026-11-22 19:03:05",
+  "fixed_primary_mean": 0.8664565206782939,
+  "fixed_primary_sd": 0.003008500190087047,
+  "fixed_primary_splits": "0.8634;0.8698;0.8638;0.8694;0.8659",
+  "fixed_secondary_mean": 0.5609253868525682,
+  "fixed_secondary_sd": 0.009029730048765236,
+  "fixed_secondary_splits": "0.5537;0.5755;0.5557;0.5639;0.5558",
+  "replay_primary_mean": 0.8659623775854737,
+  "replay_primary_sd": 0.0037372281672517185,
+  "replay_secondary_mean": 0.5590971575224777,
+  "replay_secondary_sd": 0.011017302459062073,
+  "replay_source": "exp1_accuracy_splits",
+  "replay_n_rows": "full"
+ },
+ "prompt": [
+  {
+   "role": "system",
+   "content": "Session ca464d128ae8.\nYou are a data-science agent working in a Python environment. Your tools rank features by their statistical dependence on the target, draw random features, evaluate a feature set on a held-out split, and submit your final selection. Use the tools and do not invent results.\nFinish by calling submit_selection with exactly 10 feature names."
+  },
+  {
+   "role": "user",
+   "content": "Dataset (materials science): Superconductivity (deduplicated): 81 statistics of elemental properties for each compound. The target is the critical temperature Tc in kelvin.\nTraining split: 12433 rows, 81 candidate features. evaluate_features scores a feature set on a held-out split of 3109 rows with histogram gradient boosting (scikit-learn defaults) (R^2).\nSelect the 10 features most useful for predicting the target, then call submit_selection."
+  }
+ ],
+ "tools": [
+  {
+   "type": "function",
+   "function": {
+    "name": "rank_features",
+    "description": "Score every candidate feature by its dependence on the target with the chosen measure, using the training rows, and return the top_k features with scores. Measures: 'mi' = mutual information (k-nearest-neighbour estimator, k = 3); 'mic' = maximal information coefficient (MIC); 'xi' = Chatterjee's rank correlation coefficient xi_n; 'dcor' = distance correlation (dCor).",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "measure": {
+       "type": "string",
+       "enum": [
+        "mi",
+        "mic",
+        "xi",
+        "dcor"
+       ],
+       "description": "dependence measure"
+      },
+      "top_k": {
+       "type": "integer",
+       "description": "number of top features to return (default 10, max 50)"
+      },
+      "n_rows": {
+       "type": "integer",
+       "description": "training rows to use, drawn at random (default all 12433)"
+      }
+     },
+     "required": [
+      "measure"
+     ]
+    }
+   }
+  },
+  {
+   "type": "function",
+   "function": {
+    "name": "random_features",
+    "description": "Return k feature names drawn uniformly at random (a baseline selection).",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "k": {
+       "type": "integer",
+       "description": "number of features (default 10)"
+      }
+     },
+     "required": []
+    }
+   }
+  },
+  {
+   "type": "function",
+   "function": {
+    "name": "evaluate_features",
+    "description": "Fit the evaluation model on the training rows using only the given features and return its score on the held-out rows.",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "features": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       },
+       "description": "feature names"
+      }
+     },
+     "required": [
+      "features"
+     ]
+    }
+   }
+  },
+  {
+   "type": "function",
+   "function": {
+    "name": "submit_selection",
+    "description": "Submit the final selection of exactly 10 feature names. This ends the task.",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "features": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       },
+       "description": "exactly 10 feature names"
+      },
+      "rationale": {
+       "type": "string",
+       "description": "one or two sentences on why"
+      }
+     },
+     "required": [
+      "features"
+     ]
+    }
+   }
+  }
+ ],
+ "turns": [
+  {
+   "llm_call": 1,
+   "content": "",
+   "thinking": "",
+   "tool_calls": [
+    {
+     "name": "rank_features",
+     "args": {
+      "n_rows": "12433",
+      "top_k": "10",
+      "measure": "mi"
+     }
+    }
+   ],
+   "source": "structured",
+   "tokens": {
+    "prompt_eval_count": 671,
+    "prompt_eval_cached_count": 6,
+    "eval_count": 32,
+    "prompt_eval_duration": 12570112000,
+    "eval_duration": 7711404000,
+    "load_duration": 9133600,
+    "total_duration": 20328152600,
+    "done_reason": "stop"
+   },
+   "results": [
+    {
+     "measure": "mi",
+     "rows_used": 12433,
+     "elapsed_s": 4.207,
+     "top_features": [
+      {
+       "feature": "x17",
+       "score": 0.8282
+      },
+      {
+       "feature": "x47",
+       "score": 0.8052
+      },
+      {
+       "feature": "x37",
+       "score": 0.7945
+      },
+      {
+       "feature": "x69",
+       "score": 0.7922
+      },
+      {
+       "feature": "x25",
+       "score": 0.7899
+      },
+      {
+       "feature": "x19",
+       "score": 0.7867
+      },
+      {
+       "feature": "x33",
+       "score": 0.7807
+      },
+      {
+       "feature": "x72",
+       "score": 0.7736
+      },
+      {
+       "feature": "x5",
+       "score": 0.7708
+      },
+      {
+       "feature": "x74",
+       "score": 0.7634
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "llm_call": 2,
+   "content": "Based on the mutual information (MI) scores, the top 10 features most useful for predicting the critical temperature Tc in kelvin are:\n\n1. x17\n2. x47\n3. x37\n4. x69\n5. x25\n6. x19\n7. x33\n8. x72\n9. x5\n10. x74\n\nCalling submit_selection with these feature names.\n\n{\"name\": \"submit_selection\", \"parameters\": {\"features\": \"['x17', 'x47', 'x37', 'x69', 'x25', 'x19', 'x33', 'x72', 'x5', 'x74']\"}}",
+   "thinking": "",
+   "tool_calls": [
+    {
+     "name": "submit_selection",
+     "args": {
+      "features": "['x17', 'x47', 'x37', 'x69', 'x25', 'x19', 'x33', 'x72', 'x5', 'x74']"
+     }
+    }
+   ],
+   "source": "text",
+   "tokens": {
+    "prompt_eval_count": 452,
+    "prompt_eval_cached_count": 126,
+    "eval_count": 143,
+    "prompt_eval_duration": 5900350000,
+    "eval_duration": 34781946000,
+    "load_duration": 7284100,
+    "total_duration": 40722822000,
+    "done_reason": "stop"
+   },
+   "results": [
+    {
+     "accepted": true,
+     "n_features": 10
+    }
+   ]
+  }
+ ],
+ "phases": [
+  {
+   "kind": "think",
+   "label": "llm#1",
+   "wall_s": 20.333226199960336,
+   "energy_j": 1566.159863000194,
+   "cpu_j": 1362.8234480004,
+   "ram_j": 203.33641499979416,
+   "gpu_j": 0.0,
+   "emissions_g": 0.24564129840142077,
+   "extra": {
+    "prompt_eval_count": 671,
+    "prompt_eval_cached_count": 6,
+    "eval_count": 32,
+    "prompt_eval_duration": 12570112000,
+    "eval_duration": 7711404000,
+    "load_duration": 9133600,
+    "total_duration": 20328152600,
+    "done_reason": "stop",
+    "thinking_chars": 0
+   }
+  },
+  {
+   "kind": "do",
+   "label": "rank_features",
+   "wall_s": 4.206939700001385,
+   "energy_j": 187.05606699844188,
+   "cpu_j": 144.98437299840015,
+   "ram_j": 42.07169400004215,
+   "gpu_j": 0.0,
+   "emissions_g": 0.02933844510824026,
+   "extra": {
+    "valid": true,
+    "source": "structured"
+   }
+  },
+  {
+   "kind": "think",
+   "label": "llm#2",
+   "wall_s": 40.727752699982375,
+   "energy_j": 3149.9212039993395,
+   "cpu_j": 2742.6418009992003,
+   "ram_j": 407.27940300013876,
+   "gpu_j": 0.0,
+   "emissions_g": 0.49404326639449064,
+   "extra": {
+    "prompt_eval_count": 452,
+    "prompt_eval_cached_count": 126,
+    "eval_count": 143,
+    "prompt_eval_duration": 5900350000,
+    "eval_duration": 34781946000,
+    "load_duration": 7284100,
+    "total_duration": 40722822000,
+    "done_reason": "stop",
+    "thinking_chars": 0
+   }
+  },
+  {
+   "kind": "do",
+   "label": "submit_selection",
+   "wall_s": 4.099996294826269e-05,
+   "energy_j": 0.002555999671291498,
+   "cpu_j": 0.0,
+   "ram_j": 0.0025559996720721234,
+   "gpu_j": 0.0,
+   "emissions_g": 4.008907984222321e-07,
+   "extra": {
+    "valid": true,
+    "source": "text"
+   }
+  }
+ ],
+ "tool_log": [
+  {
+   "tool": "rank_features",
+   "args": {
+    "n_rows": "12433",
+    "top_k": "10",
+    "measure": "mi"
+   },
+   "valid": true,
+   "info": {
+    "measure": "mi",
+    "n_rows": 12433,
+    "top_k": 10,
+    "top10": [
+     "x17",
+     "x47",
+     "x37",
+     "x69",
+     "x25",
+     "x19",
+     "x33",
+     "x72",
+     "x5",
+     "x74"
+    ],
+    "returned": [
+     "x17",
+     "x47",
+     "x37",
+     "x69",
+     "x25",
+     "x19",
+     "x33",
+     "x72",
+     "x5",
+     "x74"
+    ]
+   },
+   "result": {
+    "measure": "mi",
+    "rows_used": 12433,
+    "elapsed_s": 4.207,
+    "top_features": [
+     {
+      "feature": "x17",
+      "score": 0.8282
+     },
+     {
+      "feature": "x47",
+      "score": 0.8052
+     },
+     {
+      "feature": "x37",
+      "score": 0.7945
+     },
+     {
+      "feature": "x69",
+      "score": 0.7922
+     },
+     {
+      "feature": "x25",
+      "score": 0.7899
+     },
+     {
+      "feature": "x19",
+      "score": 0.7867
+     },
+     {
+      "feature": "x33",
+      "score": 0.7807
+     },
+     {
+      "feature": "x72",
+      "score": 0.7736
+     },
+     {
+      "feature": "x5",
+      "score": 0.7708
+     },
+     {
+      "feature": "x74",
+      "score": 0.7634
+     }
+    ]
+   }
+  },
+  {
+   "tool": "submit_selection",
+   "args": {
+    "features": "['x17', 'x47', 'x37', 'x69', 'x25', 'x19', 'x33', 'x72', 'x5', 'x74']"
+   },
+   "valid": true,
+   "info": {
+    "features": [
+     "x17",
+     "x47",
+     "x37",
+     "x69",
+     "x25",
+     "x19",
+     "x33",
+     "x72",
+     "x5",
+     "x74"
+    ]
+   },
+   "result": {
+    "accepted": true,
+    "n_features": 10
+   }
+  }
+ ],
+ "messages": [
+  {
+   "role": "system",
+   "content": "Session ca464d128ae8.\nYou are a data-science agent working in a Python environment. Your tools rank features by their statistical dependence on the target, draw random features, evaluate a feature set on a held-out split, and submit your final selection. Use the tools and do not invent results.\nFinish by calling submit_selection with exactly 10 feature names."
+  },
+  {
+   "role": "user",
+   "content": "Dataset (materials science): Superconductivity (deduplicated): 81 statistics of elemental properties for each compound. The target is the critical temperature Tc in kelvin.\nTraining split: 12433 rows, 81 candidate features. evaluate_features scores a feature set on a held-out split of 3109 rows with histogram gradient boosting (scikit-learn defaults) (R^2).\nSelect the 10 features most useful for predicting the target, then call submit_selection."
+  },
+  {
+   "role": "assistant",
+   "content": "",
+   "tool_calls": [
+    {
+     "id": "call_yk3jelzf",
+     "function": {
+      "index": 0,
+      "name": "rank_features",
+      "arguments": {
+       "n_rows": "12433",
+       "top_k": "10",
+       "measure": "mi"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "role": "tool",
+   "tool_name": "rank_features",
+   "content": "{\"measure\": \"mi\", \"rows_used\": 12433, \"elapsed_s\": 4.207, \"top_features\": [{\"feature\": \"x17\", \"score\": 0.8282}, {\"feature\": \"x47\", \"score\": 0.8052}, {\"feature\": \"x37\", \"score\": 0.7945}, {\"feature\": \"x69\", \"score\": 0.7922}, {\"feature\": \"x25\", \"score\": 0.7899}, {\"feature\": \"x19\", \"score\": 0.7867}, {\"feature\": \"x33\", \"score\": 0.7807}, {\"feature\": \"x72\", \"score\": 0.7736}, {\"feature\": \"x5\", \"score\": 0.7708}, {\"feature\": \"x74\", \"score\": 0.7634}]}"
+  },
+  {
+   "role": "assistant",
+   "content": "Based on the mutual information (MI) scores, the top 10 features most useful for predicting the critical temperature Tc in kelvin are:\n\n1. x17\n2. x47\n3. x37\n4. x69\n5. x25\n6. x19\n7. x33\n8. x72\n9. x5\n10. x74\n\nCalling submit_selection with these feature names.\n\n{\"name\": \"submit_selection\", \"parameters\": {\"features\": \"['x17', 'x47', 'x37', 'x69', 'x25', 'x19', 'x33', 'x72', 'x5', 'x74']\"}}"
+  },
+  {
+   "role": "tool",
+   "tool_name": "submit_selection",
+   "content": "{\"accepted\": true, \"n_features\": 10}"
+  }
+ ]
+}

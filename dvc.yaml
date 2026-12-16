@@ -1,0 +1,87 @@
+# dvc.yaml - Experiments 1 and 2 (updated 7 Dec 2026; replaces the 18 Nov stages)
+# Changes from 18 Nov:
+#  - exp1_summary: lists its output files instead of the whole results/exp1 folder
+#    (the folder overlapped with exp1_accuracy's outputs, which DVC refuses).
+#  - exp1_accuracy: no longer lists fig2_energy_accuracy.png (e1_05_figures.py draws Fig. 2 now).
+#  - new: exp1_figures (e1_05), exp2_summary (e2_03), exp2_breakeven (e2_04).
+# The agent runs themselves (results/exp2/main.csv, greedy.csv, idle_main.jsonl) are inputs here,
+# not stages. Delete any deps line for a file that does not exist in your folder.
+#
+# WARNING: never run plain `dvc repro`. exp1_energy is always_changed, so it would re-measure
+# Experiment 1 (hours). To record what you already have:   dvc commit
+# To re-run one stage only:                               dvc repro -s <stage name>
+
+stages:
+  exp1_prepare:
+    cmd: python e1_00_prepare_data.py
+    deps: [e1_00_prepare_data.py, exp1/data.py, data/inputs]     # data/inputs: python tools/fetch_inputs.py
+    params: [configs/exp1_energy.yaml:data]
+    outs: [data/processed]
+
+  exp1_energy:
+    cmd: python e1_02_energy_baseline.py
+    deps: [e1_02_energy_baseline.py, exp1/energy.py, exp1/measures.py, data/processed]
+    params: [configs/exp1_energy.yaml:runtime, configs/exp1_energy.yaml:measures, configs/exp1_energy.yaml:codecarbon]
+    always_changed: true          # energy readings are not deterministic
+
+  exp1_summary:
+    cmd: python e1_03_summarise.py
+    deps: [e1_03_summarise.py]
+    outs:
+      - results/exp1/cells.csv
+      - results/exp1/summary.csv
+      - results/exp1/spikes.csv
+
+  exp1_accuracy:
+    cmd: python e1_04_accuracy.py
+    deps: [e1_04_accuracy.py, exp1/measures.py, data/processed, results/exp1/summary.csv]
+    params: [configs/exp1_energy.yaml:accuracy]
+    outs: [results/exp1/accuracy_splits.csv, results/exp1/accuracy_summary.csv]
+
+  exp1_figures:
+    cmd: python e1_05_figures.py
+    deps: [e1_05_figures.py, results/exp1/summary.csv, results/exp1/accuracy_summary.csv]
+    outs:
+      - results/exp1/fig2_energy_accuracy.png
+      - results/exp1/fig2_energy_accuracy.pdf
+      - results/exp1/table_exp1.csv
+      - results/exp1/table_exp1.md
+
+  exp2_summary:
+    cmd: python e2_03_summarise.py
+    deps:
+      - e2_03_summarise.py
+      - results/exp2/main.csv
+      - results/exp2/greedy.csv
+      - results/exp2/idle_main.jsonl
+    outs:
+      - results/exp2/summary/runs_clean.csv
+      - results/exp2/summary/status.csv
+      - results/exp2/summary/choices.csv
+      - results/exp2/summary/tests_choice.csv
+      - results/exp2/summary/energy.csv
+      - results/exp2/summary/tests_energy.csv
+      - results/exp2/summary/accuracy.csv
+      - results/exp2/summary/condition_c.csv
+      - results/exp2/summary/agent_vs_c.csv
+      - results/exp2/summary/c_fixed_protocol.csv
+      - results/exp2/summary/sensitivity.csv
+      - results/exp2/summary/idle_check.csv
+      - results/exp2/summary/greedy.csv
+      - results/exp2/summary/table_exp2.md
+
+  exp2_breakeven:
+    cmd: python e2_04_breakeven.py --exp1-cells results/exp1/cells.csv
+    deps:
+      - e2_04_breakeven.py
+      - results/exp2/summary/runs_clean.csv
+      - results/exp2/summary/condition_c.csv
+      - results/exp1/cells.csv
+    outs:
+      - results/exp2/summary/breakeven.csv
+      - results/exp2/summary/breakeven_runs.csv
+      - results/exp2/summary/breakeven_nstar.csv
+      - results/exp2/summary/breakeven_fits.csv
+      - results/exp2/summary/breakeven.md
+      - results/exp2/summary/fig_breakeven.png
+      - results/exp2/summary/fig_breakeven.pdf
