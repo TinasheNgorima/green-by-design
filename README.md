@@ -1,5 +1,7 @@
 # Green by Design: Energy-Aware Feature Selection in LLM-Driven Data Science Agents
 
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25285413.svg)](https://doi.org/10.5281/zenodo.25285413)
+
 Code, results and agent transcripts for the book chapter
 
 > Ngorima T. *Green by Design: Energy-Aware Feature Selection in LLM-Driven Data Science Agents.*
